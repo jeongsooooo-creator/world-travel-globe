@@ -424,6 +424,17 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 }
 #mobile-game-section{display:none}
 @media(max-width:700px){body.mobile-stack #mobile-game-section{display:block}}
+
+@media(max-width:700px){
+ body.mobile-stack #globe,body.mobile-game #globe{position:absolute;inset:52px 0 auto;width:100%;height:100vw}
+ body.mobile-stack #modes,body.mobile-game #modes{position:absolute;top:8px;left:8px;right:8px;transform:none;width:auto;display:flex;justify-content:space-between;align-items:center;padding:0;border:0;background:transparent;box-shadow:none;backdrop-filter:none}
+ body.mobile-stack #browse,body.mobile-game #game{background:transparent;color:#eef5ff;font-size:16px;padding:6px 0;pointer-events:none}
+ body.mobile-stack #game,body.mobile-game #browse{background:#16304b;border:1px solid #3d5d7a;color:#83dcff;font-size:12px;padding:6px 9px}
+ body.mobile-stack #center-marker,body.mobile-game #center-marker{position:absolute;top:calc(52px + 50vw)}
+ body.mobile-stack aside#explore{margin-top:calc(60px + 100vw)}
+ body.mobile-game #quiz{top:48px}
+ body.mobile-game #next{position:absolute;z-index:1104;top:8px;left:50%;transform:translateX(-50%);margin:0;white-space:nowrap}
+}
 </style>
 </head>
 <body>
@@ -606,6 +617,7 @@ const browse = document.querySelector('#browse');
 const game = document.querySelector('#game');
 const routeToggle = document.querySelector('#route-toggle');
 const next = document.querySelector('#next');
+if (document.body.classList.contains('mobile-game')) document.body.append(next);
 const quiz = document.querySelector('#quiz');
 const question = document.querySelector('#question');
 const mobileQuestion = document.querySelector('#question-mobile');
@@ -1432,7 +1444,8 @@ async function start() {
   function cityForGesture(gesture) {
     if (!gesture?.cityCountry ||
         gesture.cityCountry !== active || gesture.round !== round || round?.solved) return null;
-    return cityAtCenter(innerWidth / 2, innerHeight / 2);
+    const rect = container.getBoundingClientRect();
+    return cityAtCenter(rect.left + rect.width / 2, rect.top + rect.height / 2);
   }
 
   function endTouchDrag(event) {
@@ -2235,7 +2248,7 @@ async function start() {
     searchInput.disabled = true;
     game.setAttribute('aria-pressed', 'true');
     browse.setAttribute('aria-pressed', 'false');
-    globe.pointOfView({lat: 15, lng: 0, altitude: 2.8});
+    globe.pointOfView({lat: 15, lng: 0, altitude: mobileView.matches ? 1.2 : 2.8});
     startRound(randomItem(koreanQuestions));
   };
   next.onclick = () => startRound(randomItem(questions.filter(item => item !== round.target)));
@@ -2289,7 +2302,8 @@ async function start() {
   select.disabled = false;
   searchInput.disabled = false;
   const resize = () => {
-    globe.width(window.innerWidth).height(window.innerHeight);
+    const bounds = container.getBoundingClientRect();
+    globe.width(Math.round(bounds.width)).height(Math.round(bounds.height));
     if (customPos && window.innerWidth > 700) {
       applyPanelPosition(customPos.left, customPos.top);
     }
@@ -2303,12 +2317,12 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129c');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin===window.location.origin && event.source===frame.contentWindow && event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
   }
 
-  if (!round) globe.pointOfView({lat: 33, lng: 127.5, altitude: 2.15});
+  if (!round) globe.pointOfView({lat: 33, lng: 127.5, altitude: mobileView.matches ? 1.2 : 2.15});
   choose(null);
   if (mobileView.matches && document.body.classList.contains('mobile-game') && !game.disabled) game.click();
   requestAnimationFrame(() => splash.classList.add('fade-out'));
