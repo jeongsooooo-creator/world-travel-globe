@@ -534,6 +534,8 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
     -webkit-overflow-scrolling: touch;
   }
 }
+
+@media(max-width:700px){body.mobile-game #game-notice:not([hidden]){position:fixed;z-index:1200;top:110px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:7px 12px;border:1px solid #5a9abc;border-radius:10px;background:#08192bf2;color:#eef5ff;text-align:center;font-size:13px;pointer-events:none}}
 </style>
 </head>
 <body>
@@ -549,6 +551,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 </div>
 
 <div id="globe"></div>
+<div id="game-notice" hidden role="status" aria-live="polite"></div>
 <div id="center-location" hidden aria-live="off"></div>
 <div id="center-marker" hidden aria-hidden="true"></div>
 <div id="pointer-tooltip" aria-hidden="true" hidden><img id="hover-flag" class="country-flag" alt="" hidden><span id="hover-text"></span></div>
@@ -1579,21 +1582,28 @@ async function start() {
       const city = cityForGesture(gesture);
       if (city) selectCity(city);
       else if (!round || !gesture.cityCountry) selectCountryAtCenter();
+      else { const rect=container.getBoundingClientRect(); const point=globe.toGlobeCoords(rect.width/2,rect.height/2); if(point && !countryAt(point,regions)) showGameNotice('바다입니다. 도시나 육지를 선택해 주세요.'); }
     }
     resetCenterLocation();
     if (mobileView.matches && hovered) { hovered = null; colorCountries(); }
     refreshOverlays();
   }
 
+  let gameNoticeTimer;
+  function showGameNotice(message) {
+    if (!mobileView.matches || !round || round.solved) return;
+    const notice=document.querySelector('#game-notice');
+    notice.textContent=message; notice.hidden=false;
+    clearTimeout(gameNoticeTimer);
+    gameNoticeTimer=setTimeout(()=>{ notice.hidden=true; },3500);
+  }
   function selectCountryAtCenter() {
     const rect = container.getBoundingClientRect();
     const point = globe.toGlobeCoords(rect.width / 2, rect.height / 2);
     const country = point && countryAt(point, regions);
     if (country) selectCountry(country, false);
-    else if (active) {
-      if (round) selectCountry(null, false);
-      else choose(null, null, false);
-    }
+    else if (round && point) showGameNotice('바다입니다. 도시나 육지를 선택해 주세요.');
+    else if (!round && active) choose(null, null, false);
   }
   function isTouchDragClick(event) {
     return mobileView.matches && suppressTouchClick &&
@@ -2039,7 +2049,7 @@ async function start() {
     roundTimer = null;
   }
 
-  function finishRound(isTimeout) {
+  function finishRound(isTimeout, isWrong = false) {
     if (!round || round.solved) return;
     round.solved = true;
     stopRoundTimer();
@@ -2053,12 +2063,12 @@ async function start() {
       syncHtmlMarkers();
       quiz.classList.add('answer-reveal');
       question.hidden = mobileQuestion.hidden = feedback.hidden = reflection.hidden = zoomHint.hidden = true;
-      mobileCorrect.hidden = quizDetails.hidden = isTimeout;
+      mobileCorrect.hidden = quizDetails.hidden = isTimeout || isWrong;
       next.hidden = false;
       const [lng, lat] = city.geometry.coordinates;
       globe.pointOfView({lat, lng, altitude: 0.85}, 800);
       if (document.body.classList.contains('mobile-game')) {
-        document.querySelector('#mobile-game-result').textContent = (isTimeout ? '시간 종료 · 정답: ' : '정답! ') + countryName(country) + ' · ' + cityName(city);
+        document.querySelector('#mobile-game-result').textContent = (isTimeout ? '시간 종료 · 정답: ' : isWrong ? '오답 · 정답: ' : '정답! ') + countryName(country) + ' · ' + cityName(city);
         reflectionPrompt.textContent = reflectionQuestions[reflectionIndex];
         reflectionIndex = (reflectionIndex + 1) % reflectionQuestions.length;
         reflection.hidden = false;
@@ -2101,7 +2111,13 @@ async function start() {
     }
     if (round.solved || active !== round.target.country || !selectedCities.includes(city)) return;
     if (city !== round.target.city) {
-      feedback.textContent = cityName(city) + '을(를) 선택했어요. 다른 도시를 골라보세요.';
+      if (mobileView.matches) {
+        const answer = countryName(round.target.country) + ' · ' + cityName(round.target.city);
+        finishRound(false, true);
+        const notice=document.querySelector('#game-notice');
+        notice.textContent='아쉽네요. 정답: ' + answer; notice.hidden=false;
+        clearTimeout(gameNoticeTimer); gameNoticeTimer=setTimeout(()=>{notice.hidden=true;},5000);
+      } else feedback.textContent = cityName(city) + '을(를) 선택했어요. 다른 도시를 골라보세요.';
       return;
     }
     finishRound(false);
@@ -2296,6 +2312,7 @@ async function start() {
 
   function startRound(target) {
     stopRoundTimer();
+    clearTimeout(gameNoticeTimer); document.querySelector('#game-notice').hidden=true;
     if (document.body.classList.contains('mobile-game')) { setGameInfoCollapsed(true); document.querySelector('#mobile-game-result').textContent = '문제를 풀면 이곳에서 결과와 도시 정보를 볼 수 있습니다.'; reflection.hidden = true; closeCityCard(); }
     quiz.classList.remove('answer-reveal');
     question.hidden = mobileQuestion.hidden = feedback.hidden = false;
@@ -2402,6 +2419,7 @@ async function start() {
 
     if (round) {
       if (country) selectCountry(country);
+      else showGameNotice('바다입니다. 도시나 육지를 선택해 주세요.');
       return;
     }
 
@@ -2446,7 +2464,7 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130b');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130-sea');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
   }
