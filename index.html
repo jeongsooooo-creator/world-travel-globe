@@ -454,6 +454,14 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 }
 
 @media(max-width:700px){body.mobile-game #center-location:not([hidden]){top:84px;max-width:calc(100vw - 24px)}}
+
+@media(max-width:700px){
+ body.mobile-game #mobile-game-info{position:relative;margin:calc(94px + 100vw) 10px 18px;padding:12px;border:1px solid #36516b;border-radius:12px;background:#0b192a}
+ body.mobile-game #mobile-game-info[hidden]{display:none}
+ body.mobile-game #mobile-game-info #reflection:not([hidden]){display:block;margin:8px 0;padding:8px;border-radius:8px;background:#10253b;color:#d6e9fa;font-size:13px}
+ body.mobile-game #mobile-game-info #city-card.floating{position:static;transform:none;width:100%;max-height:none;overflow:visible;margin-top:10px;padding:12px;border:1px solid #486b8a;border-radius:11px}
+ body.mobile-game #city-card-flight{display:block!important}
+}
 </style>
 </head>
 <body>
@@ -583,6 +591,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
     </div>
   </div>
 </aside>
+<section id="mobile-game-info" hidden aria-label="게임 결과와 도시 정보"><p id="mobile-game-result" role="status"></p></section>
 <section id="mobile-game-section" aria-label="게임 모드"><iframe id="mobile-game-frame" title="게임 모드" loading="lazy"></iframe></section>
 
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
@@ -651,6 +660,8 @@ if (document.body.classList.contains('mobile-game')) {
 }
 const reflection = document.querySelector('#reflection');
 const reflectionPrompt = document.querySelector('#reflection-prompt');
+const mobileGameInfo = document.querySelector('#mobile-game-info');
+if (document.body.classList.contains('mobile-game')) mobileGameInfo.append(reflection);
 const reflectionQuestions = [
   '지금 한국과 이 도시는 각각 몇 시인가요? 두 곳의 친구들은 지금 무엇을 하고 있을까요?',
   '이 도시에 사는 친구에게 우리 동네의 어디를 보여주고 싶나요? 그 친구의 동네에선 어디에 가 보고 싶나요?',
@@ -1866,7 +1877,8 @@ async function start() {
     cityRequest = request;
     if (inGame) {
       card.classList.add('floating');
-      document.body.append(card);
+      if (document.body.classList.contains('mobile-game')) mobileGameInfo.append(card);
+      else document.body.append(card);
     } else {
       card.classList.remove('floating');
       document.querySelector('.panel-body').insertBefore(card, document.querySelector('.panel-footer'));
@@ -1963,6 +1975,15 @@ async function start() {
       next.hidden = false;
       const [lng, lat] = city.geometry.coordinates;
       globe.pointOfView({lat, lng, altitude: 0.85}, 800);
+      if (document.body.classList.contains('mobile-game')) {
+        document.querySelector('#mobile-game-result').textContent = (isTimeout ? '시간 종료 · 정답: ' : '정답! ') + countryName(country) + ' · ' + cityName(city);
+        reflectionPrompt.textContent = reflectionQuestions[reflectionIndex];
+        reflectionIndex = (reflectionIndex + 1) % reflectionQuestions.length;
+        reflection.hidden = false;
+        mobileGameInfo.hidden = false;
+        quizDetails.hidden = true;
+        showCityCard(city, country, true);
+      }
       return;
     }
     const elapsed = ((performance.now() - round.started) / 1000).toFixed(1);
@@ -2193,6 +2214,7 @@ async function start() {
 
   function startRound(target) {
     stopRoundTimer();
+    if (document.body.classList.contains('mobile-game')) { mobileGameInfo.hidden = true; reflection.hidden = true; closeCityCard(); }
     quiz.classList.remove('answer-reveal');
     question.hidden = mobileQuestion.hidden = feedback.hidden = false;
     mobileCorrect.hidden = quizDetails.hidden = true;
@@ -2342,11 +2364,17 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129g');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129h');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
-    window.addEventListener('message',event=>{if(event.origin===window.location.origin && event.source===frame.contentWindow && event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
+    window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'}); if(event.data?.type==='globe-game-height' && Number.isFinite(event.data.height)) frame.style.height=Math.max(window.innerHeight, Math.min(10000,event.data.height))+'px';});
   }
 
+  if (mobileView.matches && document.body.classList.contains('mobile-game')) {
+    const reportHeight=()=>{const bottom=mobileGameInfo.hidden ? 0 : mobileGameInfo.getBoundingClientRect().bottom + window.scrollY; parent.postMessage({type:'globe-game-height',height:Math.ceil(bottom+24)},window.location.origin);};
+    new ResizeObserver(reportHeight).observe(mobileGameInfo);
+    new MutationObserver(reportHeight).observe(mobileGameInfo,{attributes:true,childList:true,subtree:true});
+    window.addEventListener('load',reportHeight); reportHeight();
+  }
   if (!round) globe.pointOfView({lat: 33, lng: 127.5, altitude: mobileView.matches ? 1.2 : 2.15});
   choose(null);
   if (mobileView.matches && document.body.classList.contains('mobile-game') && !game.disabled) game.click();
