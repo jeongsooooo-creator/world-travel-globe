@@ -480,6 +480,9 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
   body.mobile-game #game-timing #question-mobile:not([hidden]) {
     top: 33px;
   }
+  body.mobile-game #quiz.answer-reveal {
+    top: calc(32px + env(safe-area-inset-top));
+  }
   body.mobile-game #game-timing #next:not([hidden]) {
     position: absolute;
     top: calc(54px + env(safe-area-inset-top));
