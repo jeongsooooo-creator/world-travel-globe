@@ -617,13 +617,19 @@ const browse = document.querySelector('#browse');
 const game = document.querySelector('#game');
 const routeToggle = document.querySelector('#route-toggle');
 const next = document.querySelector('#next');
-if (document.body.classList.contains('mobile-game')) document.body.append(next);
+
 const quiz = document.querySelector('#quiz');
 const question = document.querySelector('#question');
 const mobileQuestion = document.querySelector('#question-mobile');
 const mobileCorrect = document.querySelector('#mobile-correct');
 const quizDetails = document.querySelector('#quiz-details');
 const timerBadge = document.querySelector('#timer');
+if (document.body.classList.contains('mobile-game')) {
+  const timing = document.createElement('div');
+  timing.id = 'game-timing';
+  timing.append(timerBadge, next);
+  document.body.append(timing);
+}
 const reflection = document.querySelector('#reflection');
 const reflectionPrompt = document.querySelector('#reflection-prompt');
 const reflectionQuestions = [
@@ -2317,7 +2323,7 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129c');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129d');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin===window.location.origin && event.source===frame.contentWindow && event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
   }
