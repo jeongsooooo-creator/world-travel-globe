@@ -452,6 +452,8 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
  body.mobile-game #center-marker{top:calc(82px + 50vw)}
  body.mobile-game #quiz{top:80px}
 }
+
+@media(max-width:700px){body.mobile-game #center-location:not([hidden]){top:84px;max-width:calc(100vw - 24px)}}
 </style>
 </head>
 <body>
@@ -2340,7 +2342,7 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129f');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129g');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin===window.location.origin && event.source===frame.contentWindow && event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
   }
