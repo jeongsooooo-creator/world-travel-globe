@@ -407,9 +407,27 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
 }
+
+@media(max-width:700px){
+ body.mobile-stack{overflow-x:hidden;overflow-y:auto}
+ body.mobile-stack #globe{position:absolute;inset:0 0 auto;height:100svh;height:100dvh}
+ body.mobile-stack #modes{position:absolute}
+ body.mobile-stack #center-marker{position:absolute;top:50svh;top:50dvh}
+ body.mobile-stack #center-location{position:absolute}
+ body.mobile-stack aside#explore{position:relative;top:auto!important;bottom:auto!important;left:auto!important;right:auto!important;margin:100svh 0 0;max-height:none;width:100%;border-radius:14px;overflow:visible}
+ body.mobile-stack aside#explore.collapsed{max-height:none}
+ body.mobile-stack .panel-body{overflow:visible;overscroll-behavior:auto}
+ body.mobile-stack .panel-header{touch-action:pan-y}
+ #mobile-game-section{display:block;margin:24px 0 0;border-top:1px solid #486782;padding-top:24px;scroll-margin-top:0}
+ #mobile-game-frame{display:block;border:0;width:100%;height:100svh;height:100dvh}
+ body.mobile-game #browse{display:block}
+}
+#mobile-game-section{display:none}
+@media(max-width:700px){body.mobile-stack #mobile-game-section{display:block}}
 </style>
 </head>
 <body>
+<script>if(matchMedia("(max-width:700px)").matches)document.body.classList.add(new URLSearchParams(window.location.search).get("mobileGame")==="1"?"mobile-game":"mobile-stack");</script>
 
 <!-- 한반도 지구본 미리보기 스플래시 -->
 <div id="preview-splash" aria-hidden="true">
@@ -535,6 +553,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
     </div>
   </div>
 </aside>
+<section id="mobile-game-section" aria-label="게임 모드"><iframe id="mobile-game-frame" title="게임 모드" loading="lazy"></iframe></section>
 
 <script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
 <script>
@@ -2190,6 +2209,7 @@ async function start() {
   }
 
   browse.onclick = () => {
+    if (mobileView.matches && document.body.classList.contains('mobile-game')) { parent.postMessage({type:'globe-go-browse'}, window.location.origin); return; }
     if (!round) return;
     stopRoundTimer();
     round = null;
@@ -2204,6 +2224,7 @@ async function start() {
     choose(savedCountry);
   };
   game.onclick = () => {
+    if (mobileView.matches && document.body.classList.contains('mobile-stack')) { document.querySelector('#mobile-game-section').scrollIntoView({behavior:'smooth'}); return; }
     if (round) return;
     closeSearch();
     savedCountry = active;
@@ -2220,6 +2241,7 @@ async function start() {
   next.onclick = () => startRound(randomItem(questions.filter(item => item !== round.target)));
   game.disabled = koreanQuestions.length === 0 || questions.length < 2;
   if (game.disabled) game.title = '출제 데이터 없음';
+
 
   let pressed = null;
   container.addEventListener('pointerdown', event => {
@@ -2279,9 +2301,16 @@ async function start() {
   window.addEventListener('resize', resize);
   resize();
   updateRouteButton();
+  if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
+    const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.hash='';frame.src=url.href;}};
+    new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
+    window.addEventListener('message',event=>{if(event.origin===window.location.origin && event.source===frame.contentWindow && event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
+  }
 
-  globe.pointOfView({lat: 33, lng: 127.5, altitude: 2.15});
+  if (!round) globe.pointOfView({lat: 33, lng: 127.5, altitude: 2.15});
   choose(null);
+  if (mobileView.matches && document.body.classList.contains('mobile-game') && !game.disabled) game.click();
   requestAnimationFrame(() => splash.classList.add('fade-out'));
 }
 start().catch(error => {
