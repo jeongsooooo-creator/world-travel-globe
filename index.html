@@ -462,6 +462,35 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
  body.mobile-game #mobile-game-info #city-card.floating{position:static;transform:none;width:100%;max-height:none;overflow:visible;margin-top:10px;padding:12px;border:1px solid #486b8a;border-radius:11px}
  body.mobile-game #city-card-flight{display:block!important}
 }
+
+/* 휴대폰: 탐색 화면을 한 화면에 맞추고 게임 표시를 정렬 */
+@media (max-width:700px) {
+  body.mobile-stack #globe {
+    top: calc(52px + max(0px, (100dvh - 110px - env(safe-area-inset-bottom) - 100vw) / 2));
+  }
+  body.mobile-stack #center-marker {
+    top: calc(52px + max(0px, (100dvh - 110px - env(safe-area-inset-bottom) - 100vw) / 2) + 50vw);
+  }
+  body.mobile-stack aside#explore {
+    margin-top: max(calc(60px + 100vw), calc(100dvh - 58px - env(safe-area-inset-bottom)));
+  }
+  body.mobile-game #center-location:not([hidden]) {
+    top: calc(62px + env(safe-area-inset-top));
+  }
+  body.mobile-game #game-timing #question-mobile:not([hidden]) {
+    top: 33px;
+  }
+  body.mobile-game #game-timing #next:not([hidden]) {
+    position: absolute;
+    top: calc(54px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+  }
+  body.mobile-game:has(#next:not([hidden])) #center-location {
+    display: none;
+  }
+}
 </style>
 </head>
 <body>
@@ -488,7 +517,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 </div>
 
 <section id="quiz" hidden>
-  <p id="question"></p><p id="question-mobile" hidden></p><span id="timer" aria-live="off">⏱ 60초</span>
+  <p id="question"></p><p id="question-mobile" hidden></p><span id="timer" aria-live="off">⏱ 100초</span>
   <p id="feedback" role="status"></p>
   <p id="zoom-hint" hidden>필요하면 확대하거나 회전하세요.</p>
   <p id="reflection" hidden><strong>세계 친구 만나기</strong> · <span id="reflection-prompt"></span></p>
@@ -1409,7 +1438,7 @@ async function start() {
           if (hovered) { hovered = null; colorCountries(); }
         } else {
           centerMarker.hidden = !touchDragging;
-          centerLocation.style.top = round ? (quiz.getBoundingClientRect().bottom + 8) + 'px' : '';
+          centerLocation.style.top = round && !document.body.classList.contains('mobile-game') ? (quiz.getBoundingClientRect().bottom + 8) + 'px' : '';
           const rect = container.getBoundingClientRect();
           const point = globe.toGlobeCoords(rect.width / 2, rect.height / 2);
           const country = point && countryAt(point, regions);
@@ -2231,14 +2260,14 @@ async function start() {
 
     timerBadge.hidden = false;
     timerBadge.classList.remove('urgent');
-    timerBadge.textContent = '⏱ 60초';
+    timerBadge.textContent = '⏱ 100초';
     roundTimer = setInterval(() => {
       if (!round || round.solved) {
         stopRoundTimer();
         return;
       }
       const elapsedSec = Math.floor((performance.now() - round.started) / 1000);
-      const remaining = Math.max(0, 60 - elapsedSec);
+      const remaining = Math.max(0, 100 - elapsedSec);
       timerBadge.textContent = `⏱ ${remaining}초`;
       timerBadge.classList.toggle('urgent', remaining <= 10);
       if (remaining <= 0) {
@@ -2364,7 +2393,7 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261129h');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130a');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'}); if(event.data?.type==='globe-game-height' && Number.isFinite(event.data.height)) frame.style.height=Math.max(window.innerHeight, Math.min(10000,event.data.height))+'px';});
   }
