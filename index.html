@@ -536,6 +536,32 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 }
 
 @media(max-width:700px){body.mobile-game #game-notice:not([hidden]){position:fixed;z-index:1200;top:110px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:7px 12px;border:1px solid #5a9abc;border-radius:10px;background:#08192bf2;color:#eef5ff;text-align:center;font-size:13px;pointer-events:none}}
+
+/* 휴대폰 및 홈 화면 실행 시 상단 안전 영역 확보 */
+@media (max-width:700px) {
+  body.mobile-stack, body.mobile-game { --mobile-top-shift: calc(12px + env(safe-area-inset-top, 0px)); }
+  body.mobile-stack #modes, body.mobile-game #modes { top: calc(8px + var(--mobile-top-shift)); }
+  body.mobile-stack #game, body.mobile-game #browse { font-size: 14px; }
+  body.mobile-stack #globe, body.mobile-game #globe {
+    top: calc(52px + var(--mobile-top-shift));
+    height: calc(100dvh - 110px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift));
+  }
+  body.mobile-game #globe {
+    top: calc(82px + var(--mobile-top-shift));
+    height: calc(100dvh - 140px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift));
+  }
+  body.mobile-stack #center-marker {
+    top: calc(52px + var(--mobile-top-shift) + (100dvh - 110px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift)) / 2);
+  }
+  body.mobile-game #center-marker {
+    top: calc(82px + var(--mobile-top-shift) + (100dvh - 140px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift)) / 2);
+  }
+  body.mobile-game #game-timing { top: calc(8px + var(--mobile-top-shift)); }
+  body.mobile-game #game-timing #next:not([hidden]) { top: 54px; }
+  body.mobile-game #quiz.answer-reveal { top: calc(32px + var(--mobile-top-shift)); }
+  body.mobile-game #center-location:not([hidden]) { top: calc(62px + var(--mobile-top-shift)); }
+  body.mobile-game #game-notice:not([hidden]) { top: calc(110px + var(--mobile-top-shift)); }
+}
 </style>
 </head>
 <body>
@@ -2383,7 +2409,7 @@ async function start() {
     choose(savedCountry);
   };
   game.onclick = () => {
-    if (mobileView.matches && document.body.classList.contains('mobile-stack')) { const frame = document.querySelector('#mobile-game-frame'); const url = new URL(window.location.href); url.searchParams.set('mobileGame', '1'); url.searchParams.set('layout', '20261130b'); url.hash = ''; frame.src = url.href; document.querySelector('#mobile-game-section').scrollIntoView({behavior:'smooth'}); return; }
+    if (mobileView.matches && document.body.classList.contains('mobile-stack')) { const frame = document.querySelector('#mobile-game-frame'); const url = new URL(window.location.href); url.searchParams.set('mobileGame', '1'); url.searchParams.set('layout', '20261130-safe-top'); url.hash = ''; frame.src = url.href; document.querySelector('#mobile-game-section').scrollIntoView({behavior:'smooth'}); return; }
     if (round) return;
     closeSearch();
     savedCountry = active;
@@ -2464,7 +2490,7 @@ async function start() {
   updateRouteButton();
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
-    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130-sea');url.hash='';frame.src=url.href;}};
+    const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130-safe-top');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
     window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
   }
