@@ -2393,9 +2393,20 @@ async function start() {
     feedback.textContent = '도시를 클릭하세요.';
   }
 
+  function fitGlobe(lat, lng) {
+    const bounds = container.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const camera = globe.camera();
+    const verticalHalfFov = camera.fov * Math.PI / 360;
+    const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * bounds.width / bounds.height);
+    const halfFov = Math.min(verticalHalfFov, horizontalHalfFov);
+    const altitude = 1 / Math.sin(Math.atan(Math.tan(halfFov) * 0.96)) - 1;
+    globe.pointOfView({lat, lng, altitude});
+  }
+
   browse.onclick = () => {
     if (mobileView.matches && document.body.classList.contains('mobile-game')) { parent.postMessage({type:'globe-go-browse'}, window.location.origin); return; }
-    if (!round) return;
+    if (!round) { fitGlobe(33, 127.5); return; }
     stopRoundTimer();
     round = null;
     updateRouteButton();
@@ -2406,11 +2417,12 @@ async function start() {
     explore.style.display = '';
     game.setAttribute('aria-pressed', 'false');
     browse.setAttribute('aria-pressed', 'true');
-    choose(savedCountry);
+    choose(savedCountry, null, false);
+    fitGlobe(33, 127.5);
   };
   game.onclick = () => {
     if (mobileView.matches && document.body.classList.contains('mobile-stack')) { const frame = document.querySelector('#mobile-game-frame'); const url = new URL(window.location.href); url.searchParams.set('mobileGame', '1'); url.searchParams.set('layout', '20261130-safe-top'); url.hash = ''; frame.src = url.href; document.querySelector('#mobile-game-section').scrollIntoView({behavior:'smooth'}); return; }
-    if (round) return;
+    if (round) { fitGlobe(15, 0); return; }
     closeSearch();
     savedCountry = active;
     quiz.hidden = false;
@@ -2420,7 +2432,7 @@ async function start() {
     searchInput.disabled = true;
     game.setAttribute('aria-pressed', 'true');
     browse.setAttribute('aria-pressed', 'false');
-    globe.pointOfView({lat: 15, lng: 0, altitude: mobileView.matches ? 1.2 : 2.8});
+    fitGlobe(15, 0);
     startRound(randomItem(koreanQuestions));
   };
   next.onclick = () => startRound(randomItem(questions.filter(item => item !== round.target)));
@@ -2492,10 +2504,10 @@ async function start() {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
     const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130-safe-top');url.hash='';frame.src=url.href;}};
     new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
-    window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') window.scrollTo({top:0,behavior:'smooth'});});
+    window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') { fitGlobe(33, 127.5); window.scrollTo({top:0,behavior:'smooth'}); }});
   }
 
-  if (!round) globe.pointOfView({lat: 33, lng: 127.5, altitude: mobileView.matches ? 1.2 : 2.15});
+  if (!round) fitGlobe(33, 127.5);
   choose(null);
   if (mobileView.matches && document.body.classList.contains('mobile-game') && !game.disabled) game.click();
   requestAnimationFrame(() => splash.classList.add('fade-out'));
