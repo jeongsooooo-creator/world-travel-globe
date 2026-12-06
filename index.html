@@ -1421,6 +1421,12 @@ async function start() {
   function layoutCities() {
     const altitude = globe.pointOfView().altitude;
     const playing = Boolean(round);
+    let hideGameCities = false;
+    if (mobileView.matches && round && !round.solved && active) {
+      const bounds = container.getBoundingClientRect();
+      const point = globe.toGlobeCoords(bounds.width / 2, bounds.height / 2);
+      hideGameCities = !point || countryAt(point, regions) !== active;
+    }
     const dots = [];
     const labels = [];
     for (const city of selectedCities) {
@@ -1428,7 +1434,7 @@ async function start() {
       if (!marker) continue;
       const {anchor, dot, name} = marker;
       const rect = dot.getBoundingClientRect();
-      const visible = rect.width > 0 && rect.right > 0 && rect.left < innerWidth &&
+      const visible = !hideGameCities && rect.width > 0 && rect.right > 0 && rect.left < innerWidth &&
         rect.bottom > 0 && rect.top < innerHeight && (playing || !dots.some(item => overlaps(rect, item, 13)));
       anchor.style.visibility = visible ? 'visible' : 'hidden';
       name.style.visibility = 'hidden';
@@ -1495,7 +1501,7 @@ async function start() {
   }
 
   function cityAtCenter(x, y) {
-    // Measure distance to the actual visible dot or label, including displaced labels.
+    // Measure distance to the actual visible city dot.
     let nearest = null;
     let bestDistance = 22;
     let bestCenterDistance = Infinity;
@@ -1615,7 +1621,7 @@ async function start() {
     if (mobileView.matches && event.pointerType === 'touch' && event.isPrimary) {
       multiTouch = false;
       suppressTouchClick = false;
-      const cityCountry = !round || (!round.solved && active === round.target.country) ? active : null;
+      const cityCountry = !round || !round.solved ? active : null;
       touchStart = {id: event.pointerId, x: event.clientX, y: event.clientY, round, cityCountry};
     }
   });
@@ -1628,7 +1634,13 @@ async function start() {
   });
   function cityForGesture(gesture) {
     if (!gesture?.cityCountry ||
-        gesture.cityCountry !== active || gesture.round !== round || round?.solved) return null;
+        gesture.cityCountry !== active || gesture.round !== round || round?.solved ||
+        (round && active !== round.target.country)) return null;
+    if (round && mobileView.matches) {
+      const bounds = container.getBoundingClientRect();
+      const point = globe.toGlobeCoords(bounds.width / 2, bounds.height / 2);
+      if (!point || countryAt(point, regions) !== active) return null;
+    }
     const rect = container.getBoundingClientRect();
     return cityAtCenter(rect.left + rect.width / 2, rect.top + rect.height / 2);
   }
@@ -2435,7 +2447,16 @@ async function start() {
         : '지구본에서 먼저 나라를 선택하세요.';
       return;
     }
-    if (active !== country) choose(country, null, shouldFocus);
+    if (active !== country) {
+      choose(country, null, mobileView.matches ? false : shouldFocus);
+      if (mobileView.matches) {
+        const view = globe.pointOfView();
+        // Double the projected globe radius while keeping the current center.
+        const distance = 1 + view.altitude;
+        const altitude = Math.sqrt(1 + (distance * distance - 1) / 4) - 1;
+        globe.pointOfView({lat: view.lat, lng: view.lng, altitude}, 600);
+      }
+    }
     zoomHint.hidden = false;
     feedback.textContent = '도시를 클릭하세요.';
   }
@@ -2482,7 +2503,13 @@ async function start() {
     fitGlobe(15, 0);
     startRound(randomItem(koreanQuestions));
   };
-  next.onclick = () => startRound(randomItem(questions.filter(item => item !== round.target)));
+  next.onclick = () => {
+    if (mobileView.matches) {
+      const view = globe.pointOfView();
+      fitGlobe(view.lat, view.lng);
+    }
+    startRound(randomItem(questions.filter(item => item !== round.target)));
+  };
   game.disabled = koreanQuestions.length === 0 || questions.length < 2;
   if (game.disabled) game.title = '출제 데이터 없음';
 
