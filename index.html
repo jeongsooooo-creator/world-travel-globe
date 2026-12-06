@@ -545,6 +545,25 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 
 @media(max-width:700px){body.mobile-game #game-notice:not([hidden]){position:fixed;z-index:1200;top:110px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:7px 12px;border:1px solid #5a9abc;border-radius:10px;background:#08192bf2;color:#eef5ff;text-align:center;font-size:13px;pointer-events:none}}
 
+/* 펼친 정보창은 화면 상단까지 올라가고 내부에서 스크롤합니다. */
+@media (max-width:700px) {
+  body.mobile-stack aside#explore:not(.collapsed) {
+    position: fixed !important; z-index: 1200; top: 0 !important; bottom: 0 !important;
+    left: 0 !important; right: 0 !important; margin: 0 !important;
+    max-height: none; height: 100dvh; display: flex; flex-direction: column;
+    padding-top: env(safe-area-inset-top);
+  }
+  body.mobile-stack aside#explore:not(.collapsed) .panel-body {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  }
+  body.mobile-game #mobile-game-info:has(#mobile-game-info-body:not([hidden])) {
+    top: 0; z-index: 1205; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top);
+  }
+  body.mobile-game #mobile-game-info-body:not([hidden]) {
+    flex: 1; min-height: 0; max-height: none;
+  }
+}
+
 /* 휴대폰 및 홈 화면 실행 시 상단 안전 영역 확보 */
 @media (max-width:700px) {
   body.mobile-stack, body.mobile-game { --mobile-top-shift: calc(12px + env(safe-area-inset-top, 0px)); }
@@ -772,7 +791,9 @@ const reflectionPrompt = document.querySelector('#reflection-prompt');
 const mobileGameInfo = document.querySelector('#mobile-game-info');
 const mobileGameInfoBody = document.querySelector('#mobile-game-info-body');
 const mobileGameInfoToggle = document.querySelector('#mobile-game-info-toggle');
+let mobileInfoAvailable = false;
 function setGameInfoCollapsed(collapsed) {
+  if (!collapsed && !mobileInfoAvailable) return;
   mobileGameInfoBody.hidden = collapsed;
   mobileGameInfoToggle.setAttribute('aria-expanded', String(!collapsed));
   mobileGameInfoToggle.querySelector('.info-toggle-label').textContent = collapsed ? '펼치기 ▴' : '접기 ▾';
@@ -808,6 +829,7 @@ const koreanCities = {Seoul: '서울', Busan: '부산', Incheon: '인천', Daegu
   Daejeon: '대전', Gwangju: '광주', Ulsan: '울산', Suwon: '수원'};
 
 function setSheetCollapsed(collapsed) {
+  if (!collapsed && mobileView.matches && !mobileInfoAvailable) return;
   explore.classList.toggle('collapsed', collapsed);
   sheetToggle.setAttribute('aria-expanded', String(!collapsed));
   sheetToggle.textContent = collapsed ? '펼치기 ▴' : '접기 ▾';
@@ -1839,7 +1861,12 @@ async function start() {
     globe.arcsData([]);
     routeDestination = null;
   }
-  cardClose.addEventListener('click', closeCityCard);
+  cardClose.addEventListener('click', () => {
+    if (mobileView.matches) {
+      if (document.body.classList.contains('mobile-game')) setGameInfoCollapsed(true);
+      else setSheetCollapsed(true);
+    } else closeCityCard();
+  });
 
   function renderClock(zone) {
     const now = new Date();
@@ -2037,9 +2064,9 @@ async function start() {
     }
   }
 
-  async function showCityCard(city, country, inGame) {
+  async function showCityCard(city, country, inGame, capitalPreview = false) {
     closeCityCard();
-    activeCity = city;
+    activeCity = capitalPreview ? null : city;
     updateCityButtons();
 
     const request = new AbortController();
@@ -2203,6 +2230,13 @@ async function start() {
   function choose(country, extraCity = null, shouldFocus = true) {
     closeCityCard();
     active = country;
+    if (mobileView.matches) {
+      mobileInfoAvailable = Boolean(country);
+      if (!country) {
+        setSheetCollapsed(true);
+        setGameInfoCollapsed(true);
+      }
+    }
     updateExploreTitle();
     select.value = country ? String(countries.indexOf(country)) : '';
     colorCountries();
@@ -2227,6 +2261,15 @@ async function start() {
       button.onclick = () => selectCity(city);
       row.append(button);
       list.append(row);
+    }
+    if (mobileView.matches && country && !round?.solved) {
+      const capital = (cityGroups.get(country.properties.ADM0_A3) || []).find(isCapital);
+      if (document.body.classList.contains('mobile-game')) {
+        document.querySelector('#mobile-game-result').textContent = countryName(country) +
+          (capital ? ' · 수도 정보' : ' · 수도 정보가 없습니다.');
+      }
+      if (capital) showCityCard(capital, country, Boolean(round), true);
+      else if (!round) status.textContent += ' · 수도 정보가 없습니다.';
     }
     if (shouldFocus && !extraCity && selectedCities.length) focusCity(selectedCities[0], 1.35);
   }
