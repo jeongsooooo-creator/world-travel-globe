@@ -241,6 +241,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 .country-flag { width: 24px; height: 16px; object-fit: contain; vertical-align: middle; margin-right: 6px; flex-shrink: 0 }
 .city-anchor { width: 0; height: 0; pointer-events: none; color: #fff }
 .city-anchor.capital { color: #ffd477 }
+.city-anchor.off-country, .city-anchor.off-country * { visibility: hidden !important; pointer-events: none !important }
 .city-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%;
   transform: translate(-50%, -50%); background: currentColor; box-shadow: 0 0 0 1.5px #102030 }
 .city-dot, .city-name { pointer-events: auto; cursor: pointer }
@@ -1433,6 +1434,7 @@ async function start() {
       const marker = markers.get(city);
       if (!marker) continue;
       const {anchor, dot, name} = marker;
+      anchor.classList.toggle('off-country', hideGameCities);
       const rect = dot.getBoundingClientRect();
       const visible = !hideGameCities && rect.width > 0 && rect.right > 0 && rect.left < innerWidth &&
         rect.bottom > 0 && rect.top < innerHeight && (playing || !dots.some(item => overlaps(rect, item, 13)));
@@ -1507,7 +1509,8 @@ async function start() {
     let bestCenterDistance = Infinity;
     for (const city of selectedCities) {
       const marker = markers.get(city);
-      if (!marker || !marker.anchor.isConnected || marker.anchor.style.visibility !== 'visible') continue;
+      if (!marker || !marker.anchor.isConnected || marker.anchor.classList.contains('off-country') ||
+          marker.anchor.style.visibility !== 'visible') continue;
       for (const part of [marker.dot]) {
         if (getComputedStyle(part).visibility !== 'visible') continue;
         const rect = part.getBoundingClientRect();
