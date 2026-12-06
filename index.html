@@ -254,6 +254,13 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 .city-name { position: absolute; left: 9px; transform: translateY(-50%); white-space: nowrap;
   font: 600 12px system-ui; text-shadow: 0 1px 4px #000, 0 0 3px #000 }
 
+.city-leader { display: none; position: absolute; height: 1px; background: rgba(220,240,255,.8); transform-origin: 0 50%; pointer-events: none }
+@media (max-width: 700px) {
+  .city-name { pointer-events: none }
+  .city-anchor.aimed .city-name { color: #69ffb3; text-shadow: 0 0 5px #003d2a, 0 1px 4px #000 }
+  .city-anchor.aimed .city-dot { background: #69ffb3; box-shadow: 0 0 0 3px rgba(105,255,179,.5) }
+}
+
 /* 임의 좌표 클릭 핀 마커 및 위경도 툴팁 */
 .custom-pin-anchor { width: 0; height: 0; pointer-events: none; z-index: 980 }
 .custom-pin-anchor:hover { z-index: 1010 !important }
@@ -1384,13 +1391,15 @@ async function start() {
       tooltip.className = 'city-tooltip';
       tooltip.textContent = cityName(city) + ' · 위도 ' + formatAngle(lat, 'N', 'S', 5) +
         ' · 경도 ' + formatAngle(lng, 'E', 'W', 5);
-      anchor.append(dot, name, tooltip);
+      const leader = document.createElement('span');
+      leader.className = 'city-leader';
+      anchor.append(leader, dot, name, tooltip);
       anchor.addEventListener('click', event => {
         event.stopPropagation();
         if (isTouchDragClick(event)) return;
         selectCity(city);
       });
-      markers.set(city, {anchor, dot, name});
+      markers.set(city, {anchor, dot, name, leader});
       return anchor;
     });
 
@@ -1423,15 +1432,43 @@ async function start() {
         rect.bottom > 0 && rect.top < innerHeight && (playing || !dots.some(item => overlaps(rect, item, 13)));
       anchor.style.visibility = visible ? 'visible' : 'hidden';
       name.style.visibility = 'hidden';
+      marker.leader.style.display = 'none';
       name.style.top = '';
       name.style.left = '';
       if (visible) dots.push(rect);
     }
-    if (!playing && altitude > 1.55) return;
+    if (!playing && !mobileView.matches && altitude > 1.55) return;
     for (const city of selectedCities) {
       const marker = markers.get(city);
       if (!marker || marker.anchor.style.visibility !== 'visible') continue;
       let rect = marker.name.getBoundingClientRect();
+      if (mobileView.matches) {
+        const dot = marker.dot.getBoundingClientRect();
+        const x = (dot.left + dot.right) / 2, y = (dot.top + dot.bottom) / 2;
+        const candidates = [];
+        for (const dx of [26, -26]) for (const dy of [-24, 24, -46, 46, -68, 68, 0]) {
+          marker.name.style.left = (dx > 0 ? dx : dx - rect.width) + 'px';
+          marker.name.style.top = dy + 'px';
+          const box = marker.name.getBoundingClientRect();
+          if (box.left < 4 || box.right > innerWidth - 4 || box.top < 4 || box.bottom > innerHeight - 4) continue;
+          const collisions = dots.filter(d => overlaps(box, d, 4)).length * 10 +
+            labels.filter(label => overlaps(box, label, 5)).length * 20;
+          candidates.push({left: marker.name.style.left, top: marker.name.style.top, box, collisions});
+        }
+        candidates.sort((a, b) => a.collisions - b.collisions);
+        const best = candidates[0];
+        if (!best || best.collisions) continue;
+        marker.name.style.left = best.left;
+        marker.name.style.top = best.top;
+        marker.name.style.visibility = 'visible';
+        labels.push(best.box);
+        const endX = best.box.left > x ? best.box.left - x : best.box.right - x;
+        const endY = Math.max(best.box.top - y, Math.min(0, best.box.bottom - y));
+        marker.leader.style.width = Math.hypot(endX, endY) + 'px';
+        marker.leader.style.transform = 'rotate(' + Math.atan2(endY, endX) + 'rad)';
+        marker.leader.style.display = 'block';
+        continue;
+      }
       if (playing) {
         const dot = marker.dot.getBoundingClientRect();
         const x = (dot.left + dot.right) / 2;
@@ -1465,7 +1502,7 @@ async function start() {
     for (const city of selectedCities) {
       const marker = markers.get(city);
       if (!marker || !marker.anchor.isConnected || marker.anchor.style.visibility !== 'visible') continue;
-      for (const part of [marker.dot, marker.name]) {
+      for (const part of [marker.dot]) {
         if (getComputedStyle(part).visibility !== 'visible') continue;
         const rect = part.getBoundingClientRect();
         if (!rect.width || !rect.height || rect.right <= 0 || rect.bottom <= 0 ||
@@ -1567,6 +1604,7 @@ async function start() {
       layoutCities();
       const aimedCity = touchDragging && mobileView.matches && !multiTouch && cityForGesture(touchStart);
       centerMarker.classList.toggle('city-target', Boolean(aimedCity));
+      for (const [city, marker] of markers) marker.anchor.classList.toggle('aimed', city === aimedCity);
     });
   }
   container.addEventListener('pointerdown', event => {
@@ -2349,9 +2387,17 @@ async function start() {
     choose(null);
     next.hidden = true;
     zoomHint.hidden = true;
-    question.textContent = countryName(target.country) + '의 ' + cityName(target.city) + '을(를) 찾아보세요.';
-    mobileQuestion.textContent = countryName(target.country) + ' · ' +
-      cityName(target.city).replace(/\s*\([^()]+\)$/, '');
+    function updateQuestion(showHint = false) {
+      const continents = {'Asia':'아시아', 'Europe':'유럽', 'Africa':'아프리카',
+        'North America':'북아메리카', 'South America':'남아메리카',
+        'Oceania':'오세아니아', 'Antarctica':'남극'};
+      const continent = continents[target.country.properties.CONTINENT];
+      const prefix = showHint && continent ? continent + ' · ' : '';
+      question.textContent = prefix + countryName(target.country) + '의 ' + cityName(target.city) + '을(를) 찾아보세요.';
+      mobileQuestion.textContent = prefix + countryName(target.country) + ' · ' +
+        cityName(target.city).replace(/\s*\([^()]+\)$/, '');
+    }
+    updateQuestion();
     feedback.textContent = '나라를 클릭하세요.';
 
     timerBadge.hidden = false;
@@ -2364,6 +2410,7 @@ async function start() {
       }
       const elapsedSec = Math.floor((performance.now() - round.started) / 1000);
       const remaining = Math.max(0, 100 - elapsedSec);
+      if (mobileView.matches) updateQuestion(elapsedSec >= 50 && active !== target.country);
       timerBadge.textContent = `⏱ ${remaining}초`;
       timerBadge.classList.toggle('urgent', remaining <= 10);
       if (remaining <= 0) {
