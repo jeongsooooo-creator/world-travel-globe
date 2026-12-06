@@ -344,7 +344,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 }
 /* 📱 모바일 반응형 바텀 시트 레이아웃 */
 @media (max-width: 700px) {
-  #route-toggle, #city-card-flight { display: none !important; }
+  #route-toggle { display: none !important; }
   aside#explore {
     top: auto !important;
     bottom: 0 !important;
@@ -1422,7 +1422,7 @@ async function start() {
     const altitude = globe.pointOfView().altitude;
     const playing = Boolean(round);
     let hideGameCities = false;
-    if (mobileView.matches && round && !round.solved && active) {
+    if (mobileView.matches && !round?.solved && active) {
       const bounds = container.getBoundingClientRect();
       const point = globe.toGlobeCoords(bounds.width / 2, bounds.height / 2);
       hideGameCities = !point || countryAt(point, regions) !== active;
@@ -1634,9 +1634,8 @@ async function start() {
   });
   function cityForGesture(gesture) {
     if (!gesture?.cityCountry ||
-        gesture.cityCountry !== active || gesture.round !== round || round?.solved ||
-        (round && active !== round.target.country)) return null;
-    if (round && mobileView.matches) {
+        gesture.cityCountry !== active || gesture.round !== round || round?.solved) return null;
+    if (mobileView.matches) {
       const bounds = container.getBoundingClientRect();
       const point = globe.toGlobeCoords(bounds.width / 2, bounds.height / 2);
       if (!point || countryAt(point, regions) !== active) return null;
@@ -1657,8 +1656,7 @@ async function start() {
       if (gesture.cityCountry) layoutCities();
       const city = cityForGesture(gesture);
       if (city) selectCity(city);
-      else if (!round || !gesture.cityCountry) selectCountryAtCenter();
-      else { const rect=container.getBoundingClientRect(); const point=globe.toGlobeCoords(rect.width/2,rect.height/2); if(point && !countryAt(point,regions)) showGameNotice('바다입니다. 도시나 육지를 선택해 주세요.'); }
+      else selectCountryAtCenter();
     }
     resetCenterLocation();
     if (mobileView.matches && hovered) { hovered = null; colorCountries(); }
@@ -1679,7 +1677,7 @@ async function start() {
     const country = point && countryAt(point, regions);
     if (country) selectCountry(country, false);
     else if (round && point) showGameNotice('바다입니다. 도시나 육지를 선택해 주세요.');
-    else if (!round && active) choose(null, null, false);
+
   }
   function isTouchDragClick(event) {
     return mobileView.matches && suppressTouchClick &&
@@ -2185,8 +2183,8 @@ async function start() {
       focusCity(city, 0.85);
       return;
     }
-    if (round.solved || active !== round.target.country || !selectedCities.includes(city)) return;
-    if (city !== round.target.city) {
+    if (round.solved || !selectedCities.includes(city)) return;
+    if (active !== round.target.country || city !== round.target.city) {
       if (mobileView.matches) {
         const answer = countryName(round.target.country) + ' · ' + cityName(round.target.city);
         finishRound(false, true);
