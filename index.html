@@ -598,8 +598,11 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
  body.mobile-game #quiz #mobile-correct:not([hidden]) { font-size:14.3px; }
  body.mobile-game #game-timing #next:not([hidden]) { font-size:14.3px; padding:5.5px 7.7px; }
 }
-#route-cities { position:fixed; z-index:1100; top:56px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 24px); padding:6px 12px; border:1px solid #486b8a; border-radius:9px; background:#0b192aeF; color:#eef5ff; font-size:14px; font-weight:700; text-align:center; pointer-events:none; }
+#route-cities { position:fixed; z-index:1100; top:90px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 24px); padding:6px 12px; border:1px solid #486b8a; border-radius:9px; background:#0b192aeF; color:#eef5ff; font-size:14px; font-weight:700; text-align:center; pointer-events:none; }
 #route-cities[hidden] { display:none; }
+#route-explanation { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); margin:0; padding:5px 9px; border-radius:7px; background:#0b192aeF; color:#c8dcec; font-size:12px; line-height:1.35; text-align:center; pointer-events:none; }
+#route-explanation[hidden] { display:none; }
+@media (max-width:700px) { #route-explanation { display:none !important; } }
 </style>
 </head>
 <body>
@@ -625,6 +628,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
   <button id="browse" type="button" aria-pressed="true">탐색 모드</button>
   <button id="route-toggle" type="button" aria-pressed="false">항로 보기</button>
   <button id="game" type="button" aria-pressed="false" disabled>게임 모드</button>
+  <p id="route-explanation" hidden>표시된 선은 예상 경로입니다. 실제 직항·경유 및 운항 여부는 확인되지 않습니다.</p>
 </div>
 
 <section id="quiz" hidden>
@@ -1300,6 +1304,7 @@ async function start() {
   }
   function updateRouteButton() {
     routeToggle.hidden = mobileView.matches || Boolean(round);
+    document.querySelector('#route-explanation').hidden = !routeEnabled || mobileView.matches || Boolean(round);
     routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
     routeToggle.setAttribute('aria-pressed', String(routeEnabled));
   }
