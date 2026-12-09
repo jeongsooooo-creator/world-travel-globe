@@ -597,6 +597,8 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
  body.mobile-game #quiz #mobile-correct:not([hidden]) { font-size:14.3px; }
  body.mobile-game #game-timing #next:not([hidden]) { font-size:14.3px; padding:5.5px 7.7px; }
 }
+#route-cities { position:fixed; z-index:1100; top:56px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 24px); padding:6px 12px; border:1px solid #486b8a; border-radius:9px; background:#0b192aeF; color:#eef5ff; font-size:14px; font-weight:700; text-align:center; pointer-events:none; }
+#route-cities[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -612,6 +614,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 </div>
 
 <div id="globe"></div>
+<div id="route-cities" hidden aria-live="polite"></div>
 <div id="game-notice" hidden role="status" aria-live="polite"></div>
 <div id="center-location" hidden aria-live="off"></div>
 <div id="center-marker" hidden aria-hidden="true"></div>
@@ -1283,6 +1286,11 @@ async function start() {
   let previousRouteCity = {name:'서울', lat:37.5665, lng:126.9780};
   let cityRoute = null;
   let routeDestination = null;
+  const routeCitiesLabel = document.querySelector('#route-cities');
+  function hasDisplayedCityRoute() {
+    return routeEnabled && !mobileView.matches && !round && cityRoute && routeDestination &&
+      cityRoute.to.lat === routeDestination.lat && cityRoute.to.lng === routeDestination.lng;
+  }
   function updateRouteButton() {
     routeToggle.hidden = mobileView.matches || Boolean(round);
     routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
@@ -1297,6 +1305,15 @@ async function start() {
 
   function syncHtmlMarkers() {
     const items = [...selectedCities];
+    const displayRoute = hasDisplayedCityRoute();
+    routeCitiesLabel.hidden = !displayRoute;
+    if (displayRoute) {
+      routeCitiesLabel.textContent = cityRoute.from.name + ' → ' + cityRoute.to.name;
+      items.push(...[cityRoute.from, cityRoute.to].map((city, i) => ({
+        isAirportPin: true, lat: city.lat, lng: city.lng,
+        label: (i ? '도착 · ' : '출발 · ') + city.name
+      })));
+    }
     if (airportPin) items.push(airportPin);
     if (customPin) items.push(customPin);
     globe.htmlElementsData(items);
@@ -1877,8 +1894,12 @@ async function start() {
     card.classList.remove('floating');
     resetCardPosition();
     forecastWrap.hidden = true;
-    globe.arcsData([]);
-    routeDestination = null;
+    if (!cityRoute || mobileView.matches || round || !routeDestination ||
+        cityRoute.to.lat !== routeDestination.lat || cityRoute.to.lng !== routeDestination.lng) {
+      globe.arcsData([]);
+      routeDestination = null;
+    }
+    syncHtmlMarkers();
   }
   cardClose.addEventListener('click', () => {
     if (mobileView.matches) {
@@ -2256,7 +2277,9 @@ async function start() {
 
   function choose(country, extraCity = null, shouldFocus = true) {
     closeCityCard();
+    const countryChanged = active !== country;
     active = country;
+    if (mobileView.matches && country && countryChanged && !extraCity && !round?.solved) ensureMobileCountryZoom();
     if (mobileView.matches) {
       mobileInfoAvailable = Boolean(country);
       if (!country) {
@@ -2298,7 +2321,7 @@ async function start() {
       if (capital) showCityCard(capital, country, Boolean(round), true);
       else if (!round) status.textContent += ' · 수도 정보가 없습니다.';
     }
-    if (shouldFocus && !extraCity && selectedCities.length) focusCity(selectedCities[0], 1.35);
+    if (shouldFocus && !mobileView.matches && !extraCity && selectedCities.length) focusCity(selectedCities[0], 1.35);
   }
 
   const searchIndex = [];
@@ -2348,7 +2371,7 @@ async function start() {
     searchInput.blur();
     if (item.type === 'country') {
       choose(item.country);
-      if (!cityGroups.get(item.country.properties.ADM0_A3)?.length) {
+      if (!mobileView.matches && !cityGroups.get(item.country.properties.ADM0_A3)?.length) {
         const region = regions.find(r => r.country === item.country);
         if (region) {
           globe.pointOfView({lat: (region.south + region.north) / 2, lng: (region.west + region.east) / 2, altitude: 1.5}, 800);
@@ -2505,9 +2528,11 @@ async function start() {
   function selectCountry(country, shouldFocus = true) {
     if (!round) {
       if (country !== active) choose(country, null, shouldFocus);
+      else if (country && mobileView.matches) ensureMobileCountryZoom();
       return;
     }
     if (round.solved) return;
+    if (mobileView.matches && country === active) ensureMobileCountryZoom();
     if (country !== round.target.country) {
       zoomHint.hidden = true;
       if (mobileView.matches && country) {
@@ -2520,27 +2545,36 @@ async function start() {
     }
     if (active !== country) {
       choose(country, null, mobileView.matches ? false : shouldFocus);
-      if (mobileView.matches) {
-        const view = globe.pointOfView();
-        // Double the projected globe radius while keeping the current center.
-        const distance = 1 + view.altitude;
-        const altitude = Math.sqrt(1 + (distance * distance - 1) / 4) - 1;
-        globe.pointOfView({lat: view.lat, lng: view.lng, altitude}, 600);
-      }
+
     }
     zoomHint.hidden = false;
     feedback.textContent = '도시를 클릭하세요.';
   }
 
-  function fitGlobe(lat, lng) {
+  function ensureMobileCountryZoom() {
+    const initialAltitude = fittedGlobeAltitude();
+    if (initialAltitude == null) return;
+    const initialDistance = 1 + initialAltitude;
+    const minimumAltitude = Math.sqrt(1 + (initialDistance * initialDistance - 1) / 4) - 1;
+    const view = globe.pointOfView();
+    if (view.altitude > minimumAltitude) {
+      globe.pointOfView({lat:view.lat, lng:view.lng, altitude:minimumAltitude}, 600);
+    }
+  }
+
+  function fittedGlobeAltitude() {
     const bounds = container.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
+    if (!bounds.width || !bounds.height) return null;
     const camera = globe.camera();
     const verticalHalfFov = camera.fov * Math.PI / 360;
     const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * bounds.width / bounds.height);
     const halfFov = Math.min(verticalHalfFov, horizontalHalfFov);
-    const altitude = 1 / Math.sin(Math.atan(Math.tan(halfFov) * 0.96)) - 1;
-    globe.pointOfView({lat, lng, altitude});
+    return 1 / Math.sin(Math.atan(Math.tan(halfFov) * 0.96)) - 1;
+  }
+
+  function fitGlobe(lat, lng) {
+    const altitude = fittedGlobeAltitude();
+    if (altitude != null) globe.pointOfView({lat, lng, altitude});
   }
 
   browse.onclick = () => {
@@ -2609,6 +2643,7 @@ async function start() {
     if (!country) return;
     if (mobileView.matches) {
       if (country !== active) choose(country, null, false);
+      else ensureMobileCountryZoom();
       return;
     }
     if (country !== active) {
