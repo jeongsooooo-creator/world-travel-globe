@@ -241,6 +241,7 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 .country-flag { width: 24px; height: 16px; object-fit: contain; vertical-align: middle; margin-right: 6px; flex-shrink: 0 }
 .city-anchor { width: 0; height: 0; pointer-events: none; color: #fff }
 .city-anchor.capital { color: #ffd477 }
+.city-anchor.route-endpoint .city-name, .city-anchor.route-endpoint .city-leader { visibility:hidden !important; }
 .city-anchor.off-country, .city-anchor.off-country * { visibility: hidden !important; pointer-events: none !important }
 .city-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%;
   transform: translate(-50%, -50%); background: currentColor; box-shadow: 0 0 0 1.5px #102030 }
@@ -1291,6 +1292,12 @@ async function start() {
     return routeEnabled && !mobileView.matches && !round && cityRoute && routeDestination &&
       cityRoute.to.lat === routeDestination.lat && cityRoute.to.lng === routeDestination.lng;
   }
+  function isRouteEndpoint(city) {
+    if (!hasDisplayedCityRoute()) return false;
+    const [lng, lat] = city.geometry.coordinates;
+    return [cityRoute.from, cityRoute.to].some(endpoint =>
+      Math.abs(endpoint.lat - lat) < 0.01 && Math.abs(endpoint.lng - lng) < 0.01);
+  }
   function updateRouteButton() {
     routeToggle.hidden = mobileView.matches || Boolean(round);
     routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
@@ -1317,6 +1324,9 @@ async function start() {
     if (airportPin) items.push(airportPin);
     if (customPin) items.push(customPin);
     globe.htmlElementsData(items);
+    for (const [city, marker] of markers) {
+      marker.anchor.classList.toggle('route-endpoint', isRouteEndpoint(city));
+    }
   }
 
   // 모든 선택(도시 및 임의 지점)에서 가장 가까운 실제 국제공항으로만 항로 연결
@@ -1440,6 +1450,7 @@ async function start() {
       const city = item;
       const anchor = document.createElement('div');
       anchor.className = isCapital(city) ? 'city-anchor capital' : 'city-anchor';
+      anchor.classList.toggle('route-endpoint', isRouteEndpoint(city));
       const dot = document.createElement('span');
       dot.className = 'city-dot';
       const name = document.createElement('span');
