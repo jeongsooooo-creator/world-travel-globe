@@ -589,6 +589,14 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
   body.mobile-game #center-location:not([hidden]) { top: calc(62px + var(--mobile-top-shift)); }
   body.mobile-game #game-notice:not([hidden]) { top: calc(110px + var(--mobile-top-shift)); }
 }
+@media (max-width:700px) {
+ body.mobile-stack #mobile-game-section { display:none; }
+ body.mobile-stack.game-visible { overflow:hidden; }
+ body.mobile-stack.game-visible #mobile-game-section { display:block; position:fixed; inset:0; z-index:2000; margin:0; padding:0; border:0; background:#081321; }
+ body.mobile-stack #mobile-game-frame { width:100%; height:100dvh; }
+ body.mobile-game #quiz #mobile-correct:not([hidden]) { font-size:14.3px; }
+ body.mobile-game #game-timing #next:not([hidden]) { font-size:14.3px; padding:5.5px 7.7px; }
+}
 </style>
 </head>
 <body>
@@ -680,7 +688,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 
       <div class="info-grid">
         <div class="info-tile full" id="city-card-flight">
-          <span class="tile-label">✈️ 인천(ICN) → 최근접 실제 국제공항 항로</span>
+          <span class="tile-label">✈️ 항로 및 예상 비행 시간</span>
           <div class="tile-value" id="flight-val"></div>
           <div class="tile-sub" id="flight-sub"></div>
         </div>
@@ -1271,7 +1279,9 @@ async function start() {
   let selectedCities = [];
   let customPin = null;
   let airportPin = null; // 항로가 실제로 도착하는 국제공항 핀
-  let routeEnabled = false;
+  let routeEnabled = true;
+  let previousRouteCity = {name:'서울', lat:37.5665, lng:126.9780};
+  let cityRoute = null;
   let routeDestination = null;
   function updateRouteButton() {
     routeToggle.hidden = mobileView.matches || Boolean(round);
@@ -1297,6 +1307,15 @@ async function start() {
     routeDestination = { lat, lng, country };
     airportPin = null;
 
+    if (!mobileView.matches && !round && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng) {
+      const {from, to} = cityRoute;
+      const metrics = calcFlightMetrics(from.lat, from.lng, to.lat, to.lng);
+      globe.arcsData(routeEnabled ? [{startLat:from.lat, startLng:from.lng, endLat:to.lat, endLng:to.lng, isConnector:false}] : []);
+      syncHtmlMarkers();
+      flightVal.textContent = from.name + ' → ' + to.name + ' · 약 ' + metrics.durationText;
+      flightSub.textContent = '도시 간 대권 거리 약 ' + metrics.distanceKm.toLocaleString('ko-KR') + 'km · 실제 운항 노선이 아닌 예상 경로';
+      return;
+    }
     // 1. 공해(바다)인 경우 항공 항로를 그리지 않음
     if (!country) {
       globe.arcsData([]);
@@ -2209,8 +2228,16 @@ async function start() {
 
   function selectCity(city) {
     if (!round) {
+      if (!mobileView.matches) {
+        const [lng, lat] = city.geometry.coordinates;
+        const to = {name:cityName(city), lat, lng};
+        if (Math.abs(previousRouteCity.lat - lat) > 0.01 || Math.abs(previousRouteCity.lng - lng) > 0.01) {
+          cityRoute = {from:previousRouteCity, to};
+          previousRouteCity = to;
+        }
+      }
       showCityCard(city, active || countryByCode.get(city.properties.ADM0_A3) || null, false);
-      focusCity(city, 0.85);
+      if (!mobileView.matches) focusCity(city, 0.85);
       return;
     }
     if (round.solved || !selectedCities.includes(city)) return;
@@ -2533,7 +2560,7 @@ async function start() {
     fitGlobe(33, 127.5);
   };
   game.onclick = () => {
-    if (mobileView.matches && document.body.classList.contains('mobile-stack')) { const frame = document.querySelector('#mobile-game-frame'); const url = new URL(window.location.href); url.searchParams.set('mobileGame', '1'); url.searchParams.set('layout', '20261130-safe-top'); url.hash = ''; frame.src = url.href; document.querySelector('#mobile-game-section').scrollIntoView({behavior:'smooth'}); return; }
+    if (mobileView.matches && document.body.classList.contains('mobile-stack')) { const frame = document.querySelector('#mobile-game-frame'); const url = new URL(window.location.href); url.searchParams.set('mobileGame', '1'); url.searchParams.set('layout', '20261130-safe-top'); url.hash = ''; frame.src = url.href; document.body.classList.add('game-visible'); window.scrollTo(0, 0); return; }
     if (round) { fitGlobe(15, 0); return; }
     closeSearch();
     savedCountry = active;
@@ -2621,8 +2648,8 @@ async function start() {
   if (mobileView.matches && document.body.classList.contains('mobile-stack')) {
     const section=document.querySelector('#mobile-game-section'), frame=document.querySelector('#mobile-game-frame');
     const loadGame=()=>{if(!frame.getAttribute('src')){const url=new URL(window.location.href);url.searchParams.set('mobileGame','1');url.searchParams.set('layout','20261130-safe-top');url.hash='';frame.src=url.href;}};
-    new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))loadGame();},{rootMargin:'100px'}).observe(section);
-    window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') { fitGlobe(33, 127.5); window.scrollTo({top:0,behavior:'smooth'}); }});
+
+    window.addEventListener('message',event=>{if(event.origin!==window.location.origin || event.source!==frame.contentWindow)return; if(event.data?.type==='globe-go-browse') { document.body.classList.remove('game-visible'); frame.removeAttribute('src'); fitGlobe(33, 127.5); window.scrollTo(0, 0); }});
   }
 
   if (!round) fitGlobe(33, 127.5);
