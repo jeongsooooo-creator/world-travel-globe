@@ -700,6 +700,17 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
           <div class="tile-value" id="flight-val"></div>
           <div class="tile-sub" id="flight-sub"></div>
         </div>
+        <div class="info-tile full" id="nearby-airport-tile" hidden>
+          <span class="tile-label">🛬 주변 정기편 공항 · 도시까지</span>
+          <div class="tile-value" id="nearby-airport-name">확인 중…</div>
+          <div class="tile-sub" id="nearby-airport-road"></div>
+          <div class="tile-sub">운항 여부 미확인</div>
+          <div class="tile-sub" id="flight-search-origin"></div>
+          <label class="tile-sub" for="flight-date">출발 날짜</label>
+          <input id="flight-date" type="date" aria-label="항공편 출발 날짜">
+          <a id="flight-search-link" target="_blank" rel="noopener noreferrer" hidden>항공편 검색 ↗</a>
+          <div class="tile-sub">공항: OurAirports · 도로: OpenStreetMap/OSRM · 검색은 외부 사이트에서 확인</div>
+        </div>
         <div class="info-tile" id="city-card-currency">
           <span class="tile-label">💱 현지 통화 · 환율</span>
           <div class="tile-value" id="currency-val"></div>
@@ -1405,8 +1416,8 @@ async function start() {
       flightVal.textContent = `${airport.name} 권역 (국내/근거리)`;
       flightSub.textContent = airport.note;
     } else if (airport.isTransit) {
-      flightVal.textContent = `${airport.name} 경유 · 약 ${durationText}`;
-      flightSub.textContent = `${airport.note} (항공 ${distanceKm.toLocaleString('ko-KR')}km)`;
+      flightVal.textContent = `${airport.name} 인근 · 예상 ${durationText}`;
+      flightSub.textContent = `예상 항공 거리 ${distanceKm.toLocaleString('ko-KR')}km · 실제 운항·경유 여부 미확인`;
     } else {
       flightVal.textContent = `${airport.name} · 약 ${durationText}`;
       flightSub.textContent = `${airport.note} (항공 ${distanceKm.toLocaleString('ko-KR')}km)`;
@@ -1804,6 +1815,128 @@ async function start() {
   const cardMeta = document.querySelector('#city-card-meta');
   const flightVal = document.querySelector('#flight-val');
   const flightSub = document.querySelector('#flight-sub');
+  const airportTile = document.querySelector('#nearby-airport-tile');
+  const nearbyName = document.querySelector('#nearby-airport-name');
+  const nearbyRoad = document.querySelector('#nearby-airport-road');
+  const flightDate = document.querySelector('#flight-date');
+  const flightSearchLink = document.querySelector('#flight-search-link');
+  const flightSearchOrigin = document.querySelector('#flight-search-origin');
+  flightDate.value = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+  flightDate.min = flightDate.value;
+  let nearbyAirportsPromise = null;
+  let roadTimer = null;
+  let lastRoadRequest = 0;
+
+  function parseCsvRows(csv) {
+    const rows = []; let row = [], field = '', quoted = false;
+    for (let i = 0; i < csv.length; i++) {
+      const ch = csv[i];
+      if (quoted) {
+        if (ch === '"' && csv[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else field += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(field); field = ''; }
+      else if (ch === '\n') { row.push(field.replace(/\r$/, '')); rows.push(row); row = []; field = ''; }
+      else field += ch;
+    }
+    if (field || row.length) { row.push(field.replace(/\r$/, '')); rows.push(row); }
+    return rows;
+  }
+  function loadScheduledAirports() {
+    if (!nearbyAirportsPromise) {
+      nearbyAirportsPromise = fetch('https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv')
+        .then(response => { if (!response.ok) throw new Error('airport data'); return response.text(); })
+        .then(csv => {
+          const [header, ...rows] = parseCsvRows(csv);
+          const col = Object.fromEntries(header.map((name, index) => [name.trim(), index]));
+          return rows.filter(row => row[col.scheduled_service] === 'yes' &&
+            ['small_airport','medium_airport','large_airport'].includes(row[col.type]) &&
+            /^[A-Z]{3}$/.test(row[col.iata_code] || '') &&
+            row[col.latitude_deg] && row[col.longitude_deg])
+            .map(row => ({iata:row[col.iata_code], name:row[col.name],
+              lat:Number(row[col.latitude_deg]), lng:Number(row[col.longitude_deg])}))
+            .filter(ap => Number.isFinite(ap.lat) && Number.isFinite(ap.lng));
+        }).catch(error => { nearbyAirportsPromise = null; throw error; });
+    }
+    return nearbyAirportsPromise;
+  }
+  function nearestScheduledAirport(airports, lat, lng) {
+    let nearest = null, best = Infinity;
+    for (const ap of airports) {
+      const distance = calcFlightMetrics(lat, lng, ap.lat, ap.lng).distanceKm;
+      if (distance < best) { best = distance; nearest = ap; }
+    }
+    return nearest && best <= 200 ? {...nearest, distanceKm:best} : null;
+  }
+  function updateFlightSearch(origin, destination) {
+    flightSearchLink.hidden = true;
+    if (!origin || !destination) {
+      flightSearchOrigin.textContent = '출발 또는 도착 공항 정보가 없어 항공편 검색을 연결할 수 없습니다.';
+      return;
+    }
+    flightSearchOrigin.textContent = '검색 공항: ' + origin.iata + ' → ' + destination.iata;
+    const update = () => {
+      const date = flightDate.value;
+      flightSearchLink.hidden = !date;
+      if (date) {
+        const query = origin.iata + ' ' + destination.iata + ' ' + date + ' 항공편 직항 경유';
+        flightSearchLink.href = 'https://www.google.com/search?' + new URLSearchParams({q:query, hl:'ko'});
+      }
+    };
+    flightDate.onchange = update;
+    update();
+  }
+  async function showNearbyAirport(lat, lng, request) {
+    airportTile.hidden = false;
+    nearbyName.textContent = '주변 공항 확인 중…';
+    nearbyRoad.textContent = '';
+    flightSearchLink.hidden = true;
+    flightDate.onchange = null;
+    flightSearchOrigin.textContent = '';
+    try {
+      const airports = await loadScheduledAirports();
+      if (cityRequest !== request) return;
+      const destination = nearestScheduledAirport(airports, lat, lng);
+      if (!destination) {
+        nearbyName.textContent = '200km 이내 정기편 공항 정보 없음';
+        nearbyRoad.textContent = '공항 자료에서 확인되지 않았으며 실제 공항이 없다는 뜻은 아닙니다.';
+        return;
+      }
+      const displayName = AIRPORT_KO[destination.iata] || destination.name;
+      nearbyName.textContent = displayName + ' (' + destination.iata + ') · 직선 약 ' + destination.distanceKm + 'km';
+      nearbyRoad.textContent = '도로 거리 확인 중…';
+      const originPoint = !mobileView.matches && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng
+        ? cityRoute.from : {lat:37.5665, lng:126.9780};
+      const origin = nearestScheduledAirport(airports, originPoint.lat, originPoint.lng);
+      updateFlightSearch(origin, destination);
+      clearTimeout(roadTimer);
+      const delay = Math.max(1200, 1200 - (Date.now() - lastRoadRequest));
+      roadTimer = setTimeout(async () => {
+        if (cityRequest !== request) return;
+        lastRoadRequest = Date.now();
+        try {
+          const coords = destination.lng + ',' + destination.lat + ';' + lng + ',' + lat;
+          const response = await fetch('https://router.project-osrm.org/route/v1/driving/' + coords + '?overview=false', {signal:request.signal});
+          if (!response.ok) throw new Error('road request');
+          const data = await response.json();
+          if (cityRequest !== request) return;
+          const route = data.routes?.[0];
+          if (!route || data.waypoints?.some(point => point.distance > 3000)) throw new Error('road unavailable');
+          const km = (route.distance / 1000).toFixed(1);
+          const minutes = Math.max(1, Math.round(route.duration / 60));
+          nearbyRoad.textContent = '도시 중심까지 도로 약 ' + km + 'km · 자동차 약 ' + minutes + '분 (교통 상황 미반영)';
+        } catch (error) {
+          if (cityRequest === request) nearbyRoad.textContent = '도로 거리 확인 불가 · 직선 거리를 참고하세요.';
+        }
+      }, delay);
+    } catch (error) {
+      if (cityRequest === request) {
+        nearbyName.textContent = '공항 자료를 불러오지 못했습니다.';
+        nearbyRoad.textContent = '잠시 후 도시를 다시 선택해 주세요.';
+      }
+    }
+  }
   const currencyTile = document.querySelector('#city-card-currency');
   const currencyVal = document.querySelector('#currency-val');
   const terrainTile = document.querySelector('#city-card-terrain');
@@ -1899,6 +2032,8 @@ async function start() {
   function closeCityCard() {
     cityRequest?.abort();
     cityRequest = null;
+    clearTimeout(roadTimer);
+    airportTile.hidden = true;
     clearInterval(clockTimer);
     clockTimer = null;
     activeCity = null;
@@ -2145,6 +2280,7 @@ async function start() {
       ' · ' + formatAngle(lat, 'N', 'S') + ', ' + formatAngle(lng, 'E', 'W');
 
     updateFlightRoute({ lat, lng, country });
+    showNearbyAirport(lat, lng, request);
     renderCurrency(country);
 
     clockVal.textContent = '불러오는 중…';
