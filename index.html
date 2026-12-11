@@ -346,7 +346,6 @@ button { color: #a9ddff; background: transparent; border: 0; padding: 3px; curso
 }
 /* 📱 모바일 반응형 바텀 시트 레이아웃 */
 @media (max-width: 700px) {
-  #route-toggle { display: none !important; }
   aside#explore {
     top: auto !important;
     bottom: 0 !important;
@@ -602,7 +601,13 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 #route-cities[hidden] { display:none; }
 #route-explanation { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); margin:0; padding:5px 9px; border-radius:7px; background:#0b192aeF; color:#c8dcec; font-size:12px; line-height:1.35; text-align:center; pointer-events:none; }
 #route-explanation[hidden] { display:none; }
-@media (max-width:700px) { #route-explanation { display:none !important; } }
+#route-toggle[hidden], #city-card-flight[hidden] { display:none; }
+@media (max-width:700px) {
+  body.mobile-stack #route-toggle { min-height:36px; padding:5px 9px; border:1px solid #3d5d7a; background:#16304b; color:#c9e8ff; }
+  body.mobile-stack #route-toggle[aria-pressed="true"] { background:#83dcff; color:#081321; }
+  body.mobile-stack #route-explanation { top:calc(100% + 1px); font-size:11px; }
+  body.mobile-stack #route-cities { position:absolute; top:max(145px, calc(100dvh - 112px - env(safe-area-inset-bottom, 0px))); width:max-content; box-sizing:border-box; font-size:12px; }
+}
 </style>
 </head>
 <body>
@@ -626,7 +631,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 
 <div id="modes" role="group" aria-label="지구본 모드">
   <button id="browse" type="button" aria-pressed="true">탐색 모드</button>
-  <button id="route-toggle" type="button" aria-pressed="false">항로 보기</button>
+  <button id="route-toggle" type="button" aria-pressed="false" hidden>항로 보기</button>
   <button id="game" type="button" aria-pressed="false" disabled>게임 모드</button>
   <p id="route-explanation" hidden>표시된 선은 예상 경로입니다. 실제 직항·경유 및 운항 여부는 확인되지 않습니다.</p>
 </div>
@@ -1303,9 +1308,14 @@ async function start() {
   let cityRoute = null;
   let routeDestination = null;
   const routeCitiesLabel = document.querySelector('#route-cities');
+  function canDisplayRoutes() {
+    return !round && !document.body.classList.contains('mobile-game');
+  }
+  function routeTo(lat, lng) {
+    return canDisplayRoutes() && cityRoute?.to.lat === lat && cityRoute.to.lng === lng ? cityRoute : null;
+  }
   function hasDisplayedCityRoute() {
-    return routeEnabled && !mobileView.matches && !round && cityRoute && routeDestination &&
-      cityRoute.to.lat === routeDestination.lat && cityRoute.to.lng === routeDestination.lng;
+    return routeEnabled && routeDestination && Boolean(routeTo(routeDestination.lat, routeDestination.lng));
   }
   function isRouteEndpoint(city) {
     if (!hasDisplayedCityRoute()) return false;
@@ -1314,8 +1324,8 @@ async function start() {
       Math.abs(endpoint.lat - lat) < 0.01 && Math.abs(endpoint.lng - lng) < 0.01);
   }
   function updateRouteButton() {
-    routeToggle.hidden = mobileView.matches || Boolean(round);
-    document.querySelector('#route-explanation').hidden = !routeEnabled || mobileView.matches || Boolean(round);
+    routeToggle.hidden = !canDisplayRoutes();
+    document.querySelector('#route-explanation').hidden = !routeEnabled || !canDisplayRoutes();
     routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
     routeToggle.setAttribute('aria-pressed', String(routeEnabled));
   }
@@ -1345,13 +1355,14 @@ async function start() {
     }
   }
 
-  // 모든 선택(도시 및 임의 지점)에서 가장 가까운 실제 국제공항으로만 항로 연결
+  // 명시적으로 선택한 도시끼리 연결하고, 임의 지점에는 주변 국제공항을 사용합니다.
   function updateFlightRoute({ lat, lng, country }) {
     routeDestination = { lat, lng, country };
     airportPin = null;
 
-    if (!mobileView.matches && !round && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng) {
-      const {from, to} = cityRoute;
+    const selectedRoute = routeTo(lat, lng);
+    if (selectedRoute) {
+      const {from, to} = selectedRoute;
       const metrics = calcFlightMetrics(from.lat, from.lng, to.lat, to.lng);
       globe.arcsData(routeEnabled ? [{startLat:from.lat, startLng:from.lng, endLat:to.lat, endLng:to.lng, isConnector:false}] : []);
       syncHtmlMarkers();
@@ -1408,8 +1419,8 @@ async function start() {
       };
     }
 
-    if (!routeEnabled || mobileView.matches || round) airportPin = null;
-    globe.arcsData(routeEnabled && !mobileView.matches && !round ? arcs : []);
+    if (!routeEnabled || !canDisplayRoutes()) airportPin = null;
+    globe.arcsData(routeEnabled && canDisplayRoutes() ? arcs : []);
     syncHtmlMarkers();
 
     if (distanceKm < 80) {
@@ -1813,6 +1824,7 @@ async function start() {
   const cardPinIcon = document.querySelector('#city-card-pin-icon');
   const cardTitle = document.querySelector('#city-card-title');
   const cardMeta = document.querySelector('#city-card-meta');
+  const flightTile = document.querySelector('#city-card-flight');
   const flightVal = document.querySelector('#flight-val');
   const flightSub = document.querySelector('#flight-sub');
   const airportTile = document.querySelector('#nearby-airport-tile');
@@ -1894,8 +1906,7 @@ async function start() {
     flightSearchLink.hidden = true;
     flightDate.onchange = null;
     flightSearchOrigin.textContent = '';
-    const originName = !mobileView.matches && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng
-      ? cityRoute.from.name : '서울';
+    const originName = routeTo(lat, lng)?.from.name ?? '서울';
     if (destinationName && originName !== destinationName) updateFlightSearch(originName, destinationName);
     try {
       const airports = await loadScheduledAirports();
@@ -2044,8 +2055,7 @@ async function start() {
     card.classList.remove('floating');
     resetCardPosition();
     forecastWrap.hidden = true;
-    if (!cityRoute || mobileView.matches || round || !routeDestination ||
-        cityRoute.to.lat !== routeDestination.lat || cityRoute.to.lng !== routeDestination.lng) {
+    if (!routeDestination || !routeTo(routeDestination.lat, routeDestination.lng)) {
       globe.arcsData([]);
       routeDestination = null;
     }
@@ -2278,7 +2288,9 @@ async function start() {
     cardMeta.textContent = (country ? countryName(country) : '') + (isCapital(city) ? ' · 수도' : '') +
       ' · ' + formatAngle(lat, 'N', 'S') + ', ' + formatAngle(lng, 'E', 'W');
 
-    updateFlightRoute({ lat, lng, country });
+    const previewOnly = capitalPreview && !inGame;
+    flightTile.hidden = previewOnly;
+    if (!previewOnly) updateFlightRoute({ lat, lng, country });
     showNearbyAirport(lat, lng, request, cityName(city));
     renderCurrency(country);
 
@@ -2320,6 +2332,7 @@ async function start() {
     }
     cardMeta.textContent = `${country ? '선택 지점 (육지)' : '선택 지점 (해역)'} · ${formatAngle(lat, 'N', 'S')}, ${formatAngle(lng, 'E', 'W')}`;
 
+    flightTile.hidden = false;
     updateFlightRoute({ lat, lng, country });
     renderCurrency(country);
 
@@ -2400,13 +2413,11 @@ async function start() {
 
   function selectCity(city) {
     if (!round) {
-      if (!mobileView.matches) {
-        const [lng, lat] = city.geometry.coordinates;
-        const to = {name:cityName(city), lat, lng};
-        if (Math.abs(previousRouteCity.lat - lat) > 0.01 || Math.abs(previousRouteCity.lng - lng) > 0.01) {
-          cityRoute = {from:previousRouteCity, to};
-          previousRouteCity = to;
-        }
+      const [lng, lat] = city.geometry.coordinates;
+      const to = {name:cityName(city), lat, lng};
+      if (Math.abs(previousRouteCity.lat - lat) > 0.01 || Math.abs(previousRouteCity.lng - lng) > 0.01) {
+        cityRoute = {from:previousRouteCity, to};
+        previousRouteCity = to;
       }
       showCityCard(city, active || countryByCode.get(city.properties.ADM0_A3) || null, false);
       if (!mobileView.matches) focusCity(city, 0.85);
