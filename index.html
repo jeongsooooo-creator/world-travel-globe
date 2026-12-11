@@ -708,7 +708,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
           <div class="tile-sub" id="flight-search-origin"></div>
           <label class="tile-sub" for="flight-date">출발 날짜</label>
           <input id="flight-date" type="date" aria-label="항공편 출발 날짜">
-          <a id="flight-search-link" target="_blank" rel="noopener noreferrer" hidden>항공편 검색 ↗</a>
+          <a id="flight-search-link" target="_blank" rel="noopener noreferrer" hidden>도시 기준 항공편 검색 ↗</a>
           <div class="tile-sub">공항: OurAirports · 도로: OpenStreetMap/OSRM · 검색은 외부 사이트에서 확인</div>
         </div>
         <div class="info-tile" id="city-card-currency">
@@ -1872,28 +1872,31 @@ async function start() {
   function updateFlightSearch(origin, destination) {
     flightSearchLink.hidden = true;
     if (!origin || !destination) {
-      flightSearchOrigin.textContent = '출발 또는 도착 공항 정보가 없어 항공편 검색을 연결할 수 없습니다.';
+      flightSearchOrigin.textContent = '출발 또는 도착 도시 정보가 없어 항공편 검색을 연결할 수 없습니다.';
       return;
     }
-    flightSearchOrigin.textContent = '검색 공항: ' + origin.iata + ' → ' + destination.iata;
+    flightSearchOrigin.textContent = '검색 도시: ' + origin + ' → ' + destination;
     const update = () => {
       const date = flightDate.value;
       flightSearchLink.hidden = !date;
       if (date) {
-        const query = origin.iata + ' ' + destination.iata + ' ' + date + ' 항공편 직항 경유';
+        const query = origin + ' 출발 ' + destination + ' 도착 ' + date + ' 항공편 직항 경유';
         flightSearchLink.href = 'https://www.google.com/search?' + new URLSearchParams({q:query, hl:'ko'});
       }
     };
     flightDate.onchange = update;
     update();
   }
-  async function showNearbyAirport(lat, lng, request) {
+  async function showNearbyAirport(lat, lng, request, destinationName) {
     airportTile.hidden = false;
     nearbyName.textContent = '주변 공항 확인 중…';
     nearbyRoad.textContent = '';
     flightSearchLink.hidden = true;
     flightDate.onchange = null;
     flightSearchOrigin.textContent = '';
+    const originName = !mobileView.matches && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng
+      ? cityRoute.from.name : '서울';
+    if (destinationName && originName !== destinationName) updateFlightSearch(originName, destinationName);
     try {
       const airports = await loadScheduledAirports();
       if (cityRequest !== request) return;
@@ -1906,10 +1909,6 @@ async function start() {
       const displayName = AIRPORT_KO[destination.iata] || destination.name;
       nearbyName.textContent = displayName + ' (' + destination.iata + ') · 직선 약 ' + destination.distanceKm + 'km';
       nearbyRoad.textContent = '도로 거리 확인 중…';
-      const originPoint = !mobileView.matches && cityRoute && cityRoute.to.lat === lat && cityRoute.to.lng === lng
-        ? cityRoute.from : {lat:37.5665, lng:126.9780};
-      const origin = nearestScheduledAirport(airports, originPoint.lat, originPoint.lng);
-      updateFlightSearch(origin, destination);
       clearTimeout(roadTimer);
       const delay = Math.max(1200, 1200 - (Date.now() - lastRoadRequest));
       roadTimer = setTimeout(async () => {
@@ -2280,7 +2279,7 @@ async function start() {
       ' · ' + formatAngle(lat, 'N', 'S') + ', ' + formatAngle(lng, 'E', 'W');
 
     updateFlightRoute({ lat, lng, country });
-    showNearbyAirport(lat, lng, request);
+    showNearbyAirport(lat, lng, request, cityName(city));
     renderCurrency(country);
 
     clockVal.textContent = '불러오는 중…';
