@@ -599,7 +599,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 }
 #route-cities { position:fixed; z-index:1100; top:90px; left:50%; transform:translateX(-50%); max-width:calc(100vw - 24px); padding:6px 12px; border:1px solid #486b8a; border-radius:9px; background:#0b192aeF; color:#eef5ff; font-size:14px; font-weight:700; text-align:center; pointer-events:none; }
 #route-cities[hidden] { display:none; }
-#route-explanation { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); margin:0; padding:5px 9px; border-radius:7px; background:#0b192aeF; color:#c8dcec; font-size:12px; line-height:1.35; text-align:center; pointer-events:none; }
+#route-explanation { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); margin:0; padding:5px 9px; border-radius:7px; background:#0b192aeF; color:#c8dcec; font-size:12px; line-height:1.35; text-align:center; pointer-events:none; white-space:normal; overflow-wrap:anywhere; box-sizing:border-box; }
 #route-explanation[hidden] { display:none; }
 #route-toggle[hidden], #city-card-flight[hidden] { display:none; }
 @media (max-width:700px) {
@@ -634,7 +634,7 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
   <button id="browse" type="button" aria-pressed="true">탐색 모드</button>
   <button id="route-toggle" type="button" aria-pressed="false" hidden>항로 보기</button>
   <button id="game" type="button" aria-pressed="false" disabled>게임 모드</button>
-  <p id="route-explanation" hidden>표시된 선은 예상 경로입니다. 실제 직항·경유 및 운항 여부는 확인되지 않습니다.</p>
+  <p id="route-explanation" hidden>예상 경로입니다. 직항·경유 여부는 ‘도시 기준 항공편 검색’에서 확인하세요.</p>
 </div>
 
 <section id="quiz" hidden>
@@ -1324,9 +1324,12 @@ async function start() {
     return [cityRoute.from, cityRoute.to].some(endpoint =>
       Math.abs(endpoint.lat - lat) < 0.01 && Math.abs(endpoint.lng - lng) < 0.01);
   }
+  function updateRouteExplanation() {
+    document.querySelector('#route-explanation').hidden = !canDisplayRoutes() || !routeEnabled || globe.arcsData().length === 0;
+  }
   function updateRouteButton() {
     routeToggle.hidden = !canDisplayRoutes();
-    document.querySelector('#route-explanation').hidden = !routeEnabled || !canDisplayRoutes();
+    updateRouteExplanation();
     routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
     routeToggle.setAttribute('aria-pressed', String(routeEnabled));
   }
@@ -1338,6 +1341,7 @@ async function start() {
   });
 
   function syncHtmlMarkers() {
+    updateRouteExplanation();
     const items = [...selectedCities];
     const displayRoute = hasDisplayedCityRoute();
     routeCitiesLabel.hidden = !displayRoute;
