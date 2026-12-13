@@ -1305,7 +1305,7 @@ async function start() {
   let customPin = null;
   let airportPin = null; // 항로가 실제로 도착하는 국제공항 핀
   let routeEnabled = true;
-  let previousRouteCity = {name:'서울', lat:37.5665, lng:126.9780};
+  let previousRouteCity = null;
   let cityRoute = null;
   let routeDestination = null;
   const routeCitiesLabel = document.querySelector('#route-cities');
@@ -1424,8 +1424,8 @@ async function start() {
       };
     }
 
-    if (!routeEnabled || !canDisplayRoutes()) airportPin = null;
-    globe.arcsData(routeEnabled && canDisplayRoutes() ? arcs : []);
+    if (!routeEnabled || !canDisplayRoutes() || (activeCity && !cityRoute)) airportPin = null;
+    globe.arcsData(routeEnabled && canDisplayRoutes() && (!activeCity || cityRoute) ? arcs : []);
     syncHtmlMarkers();
 
     if (distanceKm < 80) {
@@ -2422,10 +2422,10 @@ async function start() {
     if (!round) {
       const [lng, lat] = city.geometry.coordinates;
       const to = {name:cityName(city), lat, lng};
-      if (Math.abs(previousRouteCity.lat - lat) > 0.01 || Math.abs(previousRouteCity.lng - lng) > 0.01) {
+      if (previousRouteCity && (Math.abs(previousRouteCity.lat - lat) > 0.01 || Math.abs(previousRouteCity.lng - lng) > 0.01)) {
         cityRoute = {from:previousRouteCity, to};
-        previousRouteCity = to;
       }
+      previousRouteCity = to;
       showCityCard(city, active || countryByCode.get(city.properties.ADM0_A3) || null, false);
       if (!mobileView.matches) focusCity(city, 0.85);
       return;
