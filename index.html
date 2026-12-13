@@ -633,6 +633,26 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
  body.mobile-game #globe { top:calc(145px + var(--mobile-top-shift)); height:calc(100dvh - 203px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift)); }
  body.mobile-game #center-marker { top:calc(145px + var(--mobile-top-shift) + (100dvh - 203px - env(safe-area-inset-bottom, 0px) - var(--mobile-top-shift))/2); }
 }
+
+@media(max-width:700px) {
+ body.mobile-stack #modes, body.mobile-game #modes { display:flex; gap:3px; }
+ body.mobile-stack #modes > button, body.mobile-game #modes > button {
+   flex:1 1 0; min-width:0; min-height:36px; box-sizing:border-box;
+   padding:5px 2px; border:1px solid #3d5d7a; border-radius:7px;
+   background:#16304b; color:#c9e8ff; font-size:clamp(10px,3vw,12px);
+   font-weight:600; text-align:center; white-space:nowrap;
+ }
+ body.mobile-stack #browse, body.mobile-game #browse { order:0; }
+ body.mobile-stack #game, body.mobile-game #game { order:1; }
+ body.mobile-stack #route-toggle, body.mobile-game #route-toggle { order:2; }
+ body.mobile-stack #help-toggle, body.mobile-game #help-toggle { order:3; }
+ body.mobile-stack #modes > #browse[aria-pressed="true"],
+ body.mobile-game #modes > #game[aria-pressed="true"] {
+   background:#83dcff; border-color:#83dcff; color:#081321; font-weight:700;
+ }
+ body.mobile-stack #modes > #route-toggle[aria-pressed="true"] { background:#16304b; border-color:#3d5d7a; color:#c9e8ff; }
+ body.mobile-game #route-toggle:disabled { opacity:.55; }
+}
 </style>
 </head>
 <body>
@@ -1377,9 +1397,12 @@ async function start() {
     document.querySelector('#route-explanation').hidden = !canDisplayRoutes() || !routeEnabled || globe.arcsData().length === 0;
   }
   function updateRouteButton() {
-    routeToggle.hidden = !canDisplayRoutes();
+    const mobileGame = mobileView.matches && document.body.classList.contains('mobile-game');
+    routeToggle.hidden = !canDisplayRoutes() && !mobileGame;
+    routeToggle.disabled = mobileGame;
+    routeToggle.title = mobileGame ? '항로 보기는 탐색 모드에서 사용할 수 있습니다.' : '';
     updateRouteExplanation();
-    routeToggle.textContent = routeEnabled ? '항로 끄기' : '항로 보기';
+    routeToggle.textContent = mobileGame || !routeEnabled ? '항로 켜기' : '항로 끄기';
     routeToggle.setAttribute('aria-pressed', String(routeEnabled));
   }
   routeToggle.addEventListener('click', () => {
