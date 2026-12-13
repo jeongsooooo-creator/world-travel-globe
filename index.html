@@ -605,7 +605,8 @@ body:not(.mobile-game) #mobile-game-info { display: none; }
 @media (max-width:700px) {
   body.mobile-stack #route-toggle { min-height:36px; padding:5px 9px; border:1px solid #3d5d7a; background:#16304b; color:#c9e8ff; }
   body.mobile-stack #route-toggle[aria-pressed="true"] { background:#83dcff; color:#081321; }
-  body.mobile-stack #route-explanation { top:calc(100% + 1px); font-size:11px; }
+  body.mobile-stack #route-explanation { top:calc(100% + 1px); width:calc(100vw - 24px); max-width:540px; box-sizing:border-box; white-space:normal; overflow-wrap:anywhere; font-size:11px; }
+  body.mobile-stack.globe-touch-dragging #route-explanation { visibility:hidden; }
   body.mobile-stack #route-cities { position:absolute; top:max(145px, calc(100dvh - 112px - env(safe-area-inset-bottom, 0px))); width:max-content; box-sizing:border-box; font-size:12px; }
 }
 </style>
@@ -1728,6 +1729,7 @@ async function start() {
     if (touchStart && event.pointerId === touchStart.id && mobileView.matches &&
         Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 5) {
       touchDragging = true;
+      if (document.body.classList.contains('mobile-stack')) document.body.classList.add('globe-touch-dragging');
       refreshOverlays();
     }
   });
@@ -1751,6 +1753,7 @@ async function start() {
     suppressTouchClick = touchDragging || multiTouch;
     touchStart = null;
     touchDragging = false;
+    document.body.classList.remove('globe-touch-dragging');
     if (wasDragging && event.type === 'pointerup' && mobileView.matches && gesture.round === round && !round?.solved) {
       if (gesture.cityCountry) layoutCities();
       const city = cityForGesture(gesture);
